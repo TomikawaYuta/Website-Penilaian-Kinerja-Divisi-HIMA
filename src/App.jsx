@@ -84,6 +84,21 @@ const Card = ({ title, value, subtext, icon: Icon, colorClass }) => (
   </div>
 );
 
+const EventTypeBadge = ({ type }) => {
+  const styles = {
+    Proker: "bg-blue-100 text-blue-700",
+    Rapat: "bg-green-100 text-green-700",
+    Internal: "bg-yellow-100 text-yellow-700",
+    Tugas: "bg-purple-100 text-purple-700",
+  }[type] || "bg-slate-100 text-slate-700";
+
+  return (
+    <span className={`px-2 py-0.5 text-xs font-semibold rounded-full ${styles}`}>
+      {type}
+    </span>
+  );
+};
+
 const Modal = ({ isOpen, onClose, title, children }) => {
   if (!isOpen) return null;
   return (
@@ -131,7 +146,7 @@ export default function App() {
   // State for Event CRUD
   const [isEventModalOpen, setIsEventModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState(null);
-  const [eventForm, setEventForm] = useState({ name: "", date: "", type: "Proker" });
+  const [eventForm, setEventForm] = useState({ name: "", date: "", type: "Proker", task_description: "", division: "" });
 
   // State for Attendance History
   const [viewingAttendanceEvent, setViewingAttendanceEvent] = useState(null);
@@ -156,9 +171,23 @@ export default function App() {
     return { total, active, warning, inactive, avgPerformance };
   }, [members]);
 
-  const filteredMembers = selectedDivision === "All" 
-    ? members 
-    : members.filter(m => m.division === selectedDivision);
+  const isTaskForDivision = useMemo(() => {
+    const selectedEvent = events.find(e => e.id === selectedEventId);
+    return selectedEvent && selectedEvent.type === 'Tugas' && selectedEvent.division;
+  }, [events, selectedEventId]);
+
+  const assessmentMembers = useMemo(() => {
+    const selectedEvent = events.find(e => e.id === selectedEventId);
+
+    if (selectedEvent && selectedEvent.type === 'Tugas' && selectedEvent.division) {
+      return members.filter(member => member.division === selectedEvent.division);
+    }
+
+    if (selectedDivision === 'All') {
+      return members;
+    }
+    return members.filter(member => member.division === selectedDivision);
+  }, [members, events, selectedEventId, selectedDivision]);
 
   const handleScoreChange = (memberId, value) => {
     setTempScores(prev => ({ ...prev, [memberId]: parseInt(value) }));
@@ -178,11 +207,11 @@ export default function App() {
 
   const submitAssessment = () => {
     const eventName = events.find(e => e.id === selectedEventId)?.name;
+    const membersToAssess = assessmentMembers.map(m => m.id);
     
     // Update Member Performance and History
     const updatedMembers = members.map(m => {
-      const isVisible = selectedDivision === "All" || m.division === selectedDivision;
-      if (isVisible && tempScores[m.id] !== undefined) {
+      if (membersToAssess.includes(m.id) && tempScores[m.id] !== undefined) {
         const score = tempScores[m.id];
         const newPerf = Math.round((m.performance * 0.7) + (score * 0.3));
         let newStatus = newPerf < 50 ? "Inactive" : newPerf < 75 ? "Warning" : "Active";
@@ -258,7 +287,7 @@ export default function App() {
       setEventForm(event);
     } else {
       setEditingEvent(null);
-      setEventForm({ name: "", date: "", type: "Proker" });
+      setEventForm({ name: "", date: "", type: "Proker", task_description: "", division: "" });
     }
     setIsEventModalOpen(true);
   };
@@ -266,7 +295,7 @@ export default function App() {
   const handleCloseEventModal = () => {
     setIsEventModalOpen(false);
     setEditingEvent(null);
-    setEventForm({ name: "", date: "", type: "Proker" });
+    setEventForm({ name: "", date: "", type: "Proker", task_description: "", division: "" });
   };
 
   const handleEventFormChange = (e) => {
@@ -512,8 +541,8 @@ export default function App() {
               </div>
 
               <div className="flex gap-1.5 bg-slate-100 p-1.5 rounded-lg mb-4 w-full overflow-x-auto no-scrollbar">
-                <button onClick={() => setSelectedDivision("All")} className={`px-3 py-1.5 rounded-md text-sm font-bold whitespace-nowrap transition-colors ${selectedDivision === "All" ? 'bg-white text-slate-800 shadow-sm' : 'bg-transparent text-slate-500 hover:text-slate-800'}`}>Semua Divisi</button>
-                {DIVISI.map(d => (<button key={d} onClick={() => setSelectedDivision(d)} className={`px-3 py-1.5 rounded-md text-sm font-bold whitespace-nowrap transition-colors ${selectedDivision === d ? 'bg-white text-slate-800 shadow-sm' : 'bg-transparent text-slate-500 hover:text-slate-800'}`}>{d}</button>))}
+                <button onClick={() => setSelectedDivision("All")} className={`px-3 py-1.5 rounded-md text-sm font-bold whitespace-nowrap transition-colors ${selectedDivision === "All" && !isTaskForDivision ? 'bg-white text-slate-800 shadow-sm' : 'bg-transparent text-slate-500 hover:text-slate-800'} ${isTaskForDivision ? 'cursor-not-allowed text-slate-400' : ''}`} disabled={isTaskForDivision}>Semua Divisi</button>
+                {DIVISI.map(d => (<button key={d} onClick={() => setSelectedDivision(d)} className={`px-3 py-1.5 rounded-md text-sm font-bold whitespace-nowrap transition-colors ${selectedDivision === d && !isTaskForDivision ? 'bg-white text-slate-800 shadow-sm' : 'bg-transparent text-slate-500 hover:text-slate-800'} ${isTaskForDivision ? 'cursor-not-allowed text-slate-400' : ''}`} disabled={isTaskForDivision}>{d}</button>))}
               </div>
 
               <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
@@ -526,7 +555,7 @@ export default function App() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredMembers.map(m => (
+                    {assessmentMembers.map(m => (
                       <tr key={m.id} className="hover:bg-blue-50/50 transition-colors">
                         <td className="px-5 py-3 align-middle"><div className="font-bold text-slate-800">{m.name}</div><div className="text-xs text-slate-500">{m.division}</div></td>
                         <td className="px-5 py-3 text-center align-middle">
@@ -578,9 +607,14 @@ export default function App() {
                   <tbody className="divide-y divide-slate-100">
                     {events.map(event => (
                       <tr key={event.id} className="hover:bg-blue-50/50 transition-colors">
-                        <td className="px-5 py-4 align-middle font-bold text-slate-800">{event.name}</td>
+                        <td className="px-5 py-4 align-middle font-bold text-slate-800">
+                          {event.name}
+                          {event.type === 'Tugas' && event.division && (
+                            <span className="ml-2 text-xs font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">{event.division}</span>
+                          )}
+                        </td>
                         <td className="px-5 py-4 align-middle text-slate-600">{event.date}</td>
-                        <td className="px-5 py-4 align-middle"><span className="px-2 py-0.5 text-xs font-semibold rounded-full bg-blue-100 text-blue-700">{event.type}</span></td>
+                        <td className="px-5 py-4 align-middle"><EventTypeBadge type={event.type} /></td>
                         <td className="px-5 py-4 align-middle">
                           <div className="flex justify-end gap-2">
                             <button onClick={() => handleOpenEventModal(event)} className="p-2 text-slate-500 hover:text-blue-600 rounded-md hover:bg-blue-100 transition-colors"><Edit size={16} /></button>
@@ -707,8 +741,24 @@ export default function App() {
               <option value="Proker">Proker</option>
               <option value="Rapat">Rapat</option>
               <option value="Internal">Internal</option>
+              <option value="Tugas">Tugas</option>
             </select>
           </div>
+          {eventForm.type === 'Tugas' && (
+            <>
+              <div>
+                <label className="block text-sm font-bold text-slate-700 mb-1.5">Tugas untuk Divisi</label>
+                <select name="division" className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition bg-white" value={eventForm.division || ''} onChange={handleEventFormChange}>
+                  <option value="">Semua Divisi</option>
+                  {DIVISI.map(d => <option key={d} value={d}>{d}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-bold text-slate-700 mb-1.5">Keterangan Tugas</label>
+                <textarea name="task_description" className="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition" placeholder="Jelaskan tugas yang perlu dilakukan..." value={eventForm.task_description || ''} onChange={handleEventFormChange} />
+              </div>
+            </>
+          )}
           <div className="pt-4 flex gap-3">
             <button type="button" onClick={handleCloseEventModal} className="flex-1 px-4 py-2.5 bg-slate-100 text-slate-600 font-bold rounded-lg hover:bg-slate-200 transition-colors">Batal</button>
             <button type="submit" className="flex-1 px-4 py-2.5 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 shadow-md shadow-blue-500/30 transition-all">Simpan</button>
